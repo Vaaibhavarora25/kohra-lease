@@ -1,5 +1,1405 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Kohra Lease</title></head>
-<body><h1>Kohra Lease</h1></body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kohra Lease - North India Highway Fog Dead-Man Switch</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    :root {
+      --bg: #080c12;
+      --panel: #0f1722;
+      --panel-alt: #131d2b;
+      --border: #1e293b;
+      --border-strong: #334155;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --cyan: #22d3ee;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --emerald: #10b981;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.45;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Header */
+    .topbar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(34, 211, 238, 0.1);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      color: var(--cyan);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      font-size: 12px;
+    }
+
+    .brand-sub {
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .health-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--emerald);
+    }
+
+    .corridor-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .corridor-pill {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 5px 10px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .corridor-pill:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .corridor-pill.active {
+      background: rgba(34, 211, 238, 0.12);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .btn-sim-stall {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: linear-gradient(135deg, #dc2626, #b91c1c);
+      border: 1px solid #ef4444;
+      color: #ffffff;
+      padding: 7px 13px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.25);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn-sim-stall:hover {
+      filter: brightness(1.1);
+    }
+
+    .btn-sim-stall:active {
+      transform: translateY(1px);
+    }
+
+    .btn-sim-stall:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* Alert / Toast Banner */
+    .alert-banner {
+      display: none;
+      margin: 10px 18px 0;
+      padding: 9px 14px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .alert-banner.visible {
+      display: flex;
+    }
+
+    .alert-banner.error {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .alert-banner.info {
+      background: rgba(34, 211, 238, 0.1);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      color: #67e8f9;
+    }
+
+    .alert-banner.warn {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+
+    .alert-close {
+      background: none;
+      border: none;
+      color: inherit;
+      cursor: pointer;
+      font-family: var(--mono);
+      font-size: 13px;
+      padding: 2px 6px;
+    }
+
+    /* Main 3-Column Grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr 1.1fr;
+      gap: 14px;
+      padding: 14px 18px 20px;
+      flex: 1;
+      align-items: start;
+    }
+
+    @media (max-width: 1180px) {
+      .main-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .col-right {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @media (max-width: 780px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(19, 29, 43, 0.65);
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text);
+    }
+
+    .panel-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Map */
+    #map {
+      width: 100%;
+      height: 390px;
+      background: #06090e;
+      border-bottom: 1px solid var(--border);
+      z-index: 1;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .metric-box {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+
+    .metric-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+      margin-bottom: 3px;
+    }
+
+    .metric-value {
+      font-family: var(--mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .risk-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .risk-EXTREME, .risk-HIGH {
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--red);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+
+    .risk-MODERATE {
+      background: rgba(245, 158, 11, 0.15);
+      color: var(--amber);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+
+    .risk-LOW {
+      background: rgba(34, 211, 238, 0.15);
+      color: var(--cyan);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+    }
+
+    /* Form Controls */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .form-group.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 9px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-family: var(--sans);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus {
+      border-color: var(--cyan);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0;
+      cursor: pointer;
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      accent-color: var(--amber);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
+    /* Lease Countdown */
+    .lease-timer-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .timer-readout {
+      font-family: var(--mono);
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--cyan);
+      letter-spacing: 0.03em;
+    }
+
+    .timer-readout.warn {
+      color: var(--amber);
+    }
+
+    .timer-readout.danger {
+      color: var(--red);
+    }
+
+    .epoch-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 4px;
+      color: var(--text-muted);
+    }
+
+    /* Buttons */
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: #192536;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: rgba(34, 211, 238, 0.14);
+      border-color: rgba(34, 211, 238, 0.45);
+      color: var(--cyan);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: rgba(34, 211, 238, 0.22);
+    }
+
+    .btn-emerald {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: var(--emerald);
+    }
+
+    .btn-emerald:hover:not(:disabled) {
+      background: rgba(16, 185, 129, 0.22);
+    }
+
+    .btn-amber {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: var(--amber);
+    }
+
+    .btn-amber:hover:not(:disabled) {
+      background: rgba(245, 158, 11, 0.22);
+    }
+
+    .btn-red {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: var(--red);
+    }
+
+    .btn-red:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.22);
+    }
+
+    .audio-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .audio-box audio {
+      width: 100%;
+      height: 32px;
+    }
+
+    .voice-status {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+
+    /* Right Column: Guardian & AWS Trace */
+    .status-banner {
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text-muted);
+    }
+
+    .status-banner.ACTIVE {
+      background: rgba(34, 211, 238, 0.12);
+      border-color: rgba(34, 211, 238, 0.45);
+      color: var(--cyan);
+    }
+
+    .status-banner.ESCALATED {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: var(--red);
+    }
+
+    .status-banner.SAFE {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: var(--emerald);
+    }
+
+    .trace-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+    }
+
+    .trace-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11px;
+      border-bottom: 1px solid rgba(30, 41, 59, 0.6);
+      padding-bottom: 5px;
+    }
+
+    .trace-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .trace-key {
+      color: var(--text-dim);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .trace-val {
+      font-family: var(--mono);
+      color: var(--text);
+      word-break: break-all;
+      text-align: right;
+    }
+
+    .rescue-card {
+      background: rgba(239, 68, 68, 0.06);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 6px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .rescue-card.idle {
+      background: var(--bg);
+      border-color: var(--border);
+    }
+
+    .rescue-item {
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .rescue-item strong {
+      color: var(--text-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      margin-right: 5px;
+    }
+
+    .event-log {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      max-height: 210px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .event-item {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      border-left: 2px solid var(--border-strong);
+      padding-left: 8px;
+    }
+
+    .event-item.ESCALATED {
+      border-left-color: var(--red);
+      color: #fca5a5;
+    }
+
+    .event-item.SAFE {
+      border-left-color: var(--emerald);
+      color: #6ee7b7;
+    }
+
+    .event-item.HEARTBEAT {
+      border-left-color: var(--cyan);
+    }
+
+    /* Pulsing Commuter Marker */
+    .commuter-pulse {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.7);
+      animation: pulse-ring 1.6s infinite;
+    }
+
+    .commuter-pulse.escalated {
+      background: var(--red);
+      box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.8);
+    }
+
+    @keyframes pulse-ring {
+      0% {
+        box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.7);
+      }
+      70% {
+        box-shadow: 0 0 0 14px rgba(34, 211, 238, 0);
+      }
+      100% {
+        box-shadow: 0 0 0 0 rgba(34, 211, 238, 0);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-badge">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+          <path d="M2 17l10 5 10-5"></path>
+          <path d="M2 12l10 5 10-5"></path>
+        </svg>
+        KOHRA LEASE
+      </div>
+      <span class="brand-sub">North India Winter Fog Dead-Man Switch</span>
+      <div class="health-pills">
+        <span class="pill"><span class="pill-dot"></span><span id="pill-store">store: ...</span></span>
+        <span class="pill"><span id="pill-region">region: ...</span></span>
+        <span class="pill"><span id="pill-polly">polly: ...</span></span>
+      </div>
+    </div>
+
+    <div class="corridor-bar" id="corridor-bar"></div>
+
+    <button class="btn-sim-stall" id="btn-sim-stall" type="button">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+      </svg>
+      Simulate NH-44 Fog Stall (10% Battery)
+    </button>
+  </header>
+
+  <div class="alert-banner" id="alert-banner" role="alert">
+    <span id="alert-text"></span>
+    <button class="alert-close" id="alert-close" type="button">X</button>
+  </div>
+
+  <main class="main-grid">
+    <!-- Left Column: Map & Fog Telemetry -->
+    <section class="panel col-left">
+      <div class="panel-header">
+        <div class="panel-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+            <line x1="8" y1="2" x2="8" y2="18"></line>
+            <line x1="16" y1="6" x2="16" y2="22"></line>
+          </svg>
+          Corridor Fog Map &amp; Telemetry
+        </div>
+        <span class="risk-badge risk-LOW" id="corridor-risk-badge">LOADING</span>
+      </div>
+      <div id="map"></div>
+      <div class="panel-body">
+        <div class="telemetry-grid">
+          <div class="metric-box">
+            <div class="metric-label">Visibility</div>
+            <div class="metric-value" id="tel-visibility">-- m</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Dew-Pt Spread</div>
+            <div class="metric-value" id="tel-dew">-- C</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Humidity</div>
+            <div class="metric-value" id="tel-humidity">-- %</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Wind</div>
+            <div class="metric-value" id="tel-wind">-- km/h</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Adaptive TTL</div>
+            <div class="metric-value" id="tel-ttl">-- s</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">Source</div>
+            <div class="metric-value" id="tel-source" style="font-size: 11px;">--</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Middle Column: Commuter Phone Panel -->
+    <section class="panel col-mid">
+      <div class="panel-header">
+        <div class="panel-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+          </svg>
+          Commuter Phone Panel
+        </div>
+        <span class="epoch-pill" id="epoch-badge">EPOCH: 0</span>
+      </div>
+      <div class="panel-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="inp-commuter">Commuter Name</label>
+            <input type="text" id="inp-commuter" value="Aarav Sharma" />
+          </div>
+          <div class="form-group">
+            <label for="inp-battery">Battery %</label>
+            <input type="number" id="inp-battery" min="1" max="100" value="18" />
+          </div>
+          <div class="form-group">
+            <label for="inp-guardian">Guardian Name</label>
+            <input type="text" id="inp-guardian" value="Meera Sharma" />
+          </div>
+          <div class="form-group">
+            <label for="inp-contact">Guardian Contact</label>
+            <input type="text" id="inp-contact" value="+91-98110-44210" />
+          </div>
+          <div class="form-group full">
+            <label class="checkbox-row">
+              <input type="checkbox" id="inp-blackout" />
+              <span>Simulate Cellular Blackout (fog dead-zone)</span>
+            </label>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" id="btn-start-lease" type="button">Start Lease</button>
+
+        <div class="lease-timer-box">
+          <div>
+            <div class="metric-label">Lease Countdown</div>
+            <div class="timer-readout" id="timer-readout">--s</div>
+          </div>
+          <div style="text-align: right;">
+            <div class="metric-label">Trip ID</div>
+            <div class="voice-status" id="lbl-trip-id">none</div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn" id="btn-voice" type="button">Voice Check-In</button>
+          <button class="btn btn-primary" id="btn-heartbeat" type="button" disabled>Renew Heartbeat</button>
+          <button class="btn btn-amber" id="btn-toll-test" type="button" disabled>Test Toll Bay Queue</button>
+          <button class="btn btn-red" id="btn-stall" type="button" disabled>Emergency Stall</button>
+        </div>
+        <button class="btn btn-emerald" id="btn-safe" type="button" disabled>I Am Safe</button>
+
+        <div class="voice-status" id="voice-status">Voice Check-In: idle</div>
+
+        <div class="audio-box">
+          <div class="metric-label">Amazon Polly Raveena Voice Alert</div>
+          <audio id="polly-audio" controls preload="none"></audio>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Family Guardian & AWS Watchdog Trace -->
+    <section class="panel col-right">
+      <div class="panel-header">
+        <div class="panel-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          Family Guardian &amp; AWS Watchdog Trace
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="status-banner" id="trip-status-banner">
+          <span>STATUS: IDLE</span>
+          <span id="trace-epoch-lock">LOCK: --</span>
+        </div>
+
+        <div class="trace-list">
+          <div class="trace-row">
+            <span class="trace-key">SFN Execution ARN</span>
+            <span class="trace-val" id="trace-sfn-arn">--</span>
+          </div>
+          <div class="trace-row">
+            <span class="trace-key">SFN State</span>
+            <span class="trace-val" id="trace-sfn-status">--</span>
+          </div>
+          <div class="trace-row">
+            <span class="trace-key">SQS MessageId</span>
+            <span class="trace-val" id="trace-sqs-id">--</span>
+          </div>
+        </div>
+
+        <div class="rescue-card idle" id="rescue-card">
+          <div class="metric-label">Structured Rescue Brief</div>
+          <div class="rescue-item"><strong>Urgency:</strong> <span id="brief-urgency">--</span></div>
+          <div class="rescue-item"><strong>Summary:</strong> <span id="brief-summary">No active escalation.</span></div>
+          <div class="rescue-item"><strong>Guardian Action:</strong> <span id="brief-action">--</span></div>
+          <div class="rescue-item"><strong>Nearest Safe Bay:</strong> <span id="brief-bay">--</span></div>
+          <div class="rescue-item"><strong>Helpline:</strong> <span id="brief-helpline">--</span></div>
+          <div class="rescue-item"><strong>Triage Source:</strong> <span id="brief-source">--</span></div>
+        </div>
+
+        <div>
+          <div class="metric-label" style="margin-bottom: 5px;">Chronological Event Log</div>
+          <div class="event-log" id="event-log">
+            <div class="event-item">Awaiting lease initialization...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const state = {
+        corridors: [],
+        selectedCorridorId: null,
+        trip: null,
+        pollTimer: null,
+        countdownTimer: null,
+        map: null,
+        corridorLayers: {},
+        commuterMarker: null
+      };
+
+      const TOLL_ZONES = [
+        { name: 'Murthal Toll Plaza', lat: 29.0620, lon: 77.0620 },
+        { name: 'Jewar Toll Plaza', lat: 28.1490, lon: 77.5890 },
+        { name: 'Kherki Daula Toll', lat: 28.3958, lon: 76.9765 },
+        { name: 'Dasna Toll Plaza', lat: 28.6980, lon: 77.6190 }
+      ];
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      function showAlert(message, type) {
+        const banner = $('alert-banner');
+        const text = $('alert-text');
+        if (!banner || !text) return;
+        banner.className = 'alert-banner visible ' + (type || 'info');
+        text.textContent = message;
+      }
+
+      function hideAlert() {
+        const banner = $('alert-banner');
+        if (banner) banner.className = 'alert-banner';
+      }
+
+      async function apiFetch(url, options) {
+        const res = await fetch(url, options);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = data.detail || data.message || ('HTTP ' + res.status);
+          throw new Error(msg);
+        }
+        return data;
+      }
+
+      function riskColor(risk) {
+        if (risk === 'EXTREME' || risk === 'HIGH') return '#ef4444';
+        if (risk === 'MODERATE') return '#f59e0b';
+        return '#22d3ee';
+      }
+
+      function initMap() {
+        const map = L.map('map', { zoomControl: true }).setView([28.65, 77.25], 9);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; OpenStreetMap &copy; CARTO',
+          maxZoom: 18
+        }).addTo(map);
+
+        TOLL_ZONES.forEach(function (tz) {
+          L.circle([tz.lat, tz.lon], {
+            radius: 650,
+            color: '#10b981',
+            fillColor: '#10b981',
+            fillOpacity: 0.16,
+            weight: 1.5
+          }).addTo(map).bindTooltip('Safe Toll Bay: ' + tz.name);
+        });
+
+        state.map = map;
+      }
+
+      function renderCorridorsOnMap() {
+        if (!state.map) return;
+        Object.values(state.corridorLayers).forEach(function (layer) {
+          state.map.removeLayer(layer);
+        });
+        state.corridorLayers = {};
+
+        state.corridors.forEach(function (c) {
+          const pts = (c.waypoints && c.waypoints.length) ? c.waypoints : [[c.lat, c.lon]];
+          const risk = (c.telemetry && c.telemetry.risk_level) || 'LOW';
+          const line = L.polyline(pts, {
+            color: riskColor(risk),
+            weight: c.id === state.selectedCorridorId ? 5 : 3,
+            opacity: c.id === state.selectedCorridorId ? 0.95 : 0.6
+          }).addTo(state.map);
+          line.bindTooltip(c.name + ' (' + risk + ')');
+          line.on('click', function () {
+            selectCorridor(c.id);
+          });
+          state.corridorLayers[c.id] = line;
+        });
+      }
+
+      function renderCorridorPills() {
+        const bar = $('corridor-bar');
+        if (!bar) return;
+        bar.innerHTML = '';
+        state.corridors.forEach(function (c) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'corridor-pill' + (c.id === state.selectedCorridorId ? ' active' : '');
+          btn.textContent = c.short_label || c.name;
+          btn.addEventListener('click', function () {
+            selectCorridor(c.id);
+          });
+          bar.appendChild(btn);
+        });
+      }
+
+      function selectCorridor(corridorId) {
+        state.selectedCorridorId = corridorId;
+        renderCorridorPills();
+        renderCorridorsOnMap();
+        const c = state.corridors.find(function (item) { return item.id === corridorId; });
+        if (!c) return;
+
+        const tel = c.telemetry || {};
+        const badge = $('corridor-risk-badge');
+        if (badge) {
+          const risk = tel.risk_level || 'LOW';
+          badge.textContent = risk;
+          badge.className = 'risk-badge risk-' + risk;
+        }
+        $('tel-visibility').textContent = (tel.visibility_m != null ? tel.visibility_m : '--') + ' m';
+        $('tel-dew').textContent = (tel.dew_point_depression_c != null ? tel.dew_point_depression_c : '--') + ' C';
+        $('tel-humidity').textContent = (tel.humidity_pct != null ? tel.humidity_pct : '--') + ' %';
+        $('tel-wind').textContent = (tel.wind_kmh != null ? tel.wind_kmh : '--') + ' km/h';
+        $('tel-ttl').textContent = (tel.recommended_lease_ttl_s != null ? tel.recommended_lease_ttl_s : '--') + ' s';
+        $('tel-source').textContent = tel.telemetry_source || '--';
+
+        if (state.map && c.lat && c.lon) {
+          state.map.panTo([c.lat, c.lon]);
+        }
+      }
+
+      function updateCommuterMarker(trip) {
+        if (!state.map || !trip || trip.lat == null || trip.lon == null) return;
+        const isEsc = trip.status === 'ESCALATED';
+        const icon = L.divIcon({
+          className: '',
+          html: '<div class="commuter-pulse' + (isEsc ? ' escalated' : '') + '"></div>',
+          iconSize: [16, 16],
+          iconAnchor: [8, 8]
+        });
+        if (state.commuterMarker) {
+          state.commuterMarker.setLatLng([trip.lat, trip.lon]);
+          state.commuterMarker.setIcon(icon);
+        } else {
+          state.commuterMarker = L.marker([trip.lat, trip.lon], { icon: icon }).addTo(state.map);
+        }
+        state.commuterMarker.bindTooltip((trip.commuter_name || 'Commuter') + ' [' + trip.status + ']');
+      }
+
+      function updateCountdown() {
+        const el = $('timer-readout');
+        if (!el) return;
+        const trip = state.trip;
+        if (!trip || trip.status !== 'ACTIVE' || !trip.expires_at) {
+          el.textContent = trip ? trip.status : '--s';
+          el.className = 'timer-readout' + (trip && trip.status === 'ESCALATED' ? ' danger' : '');
+          return;
+        }
+        const rem = Math.max(0, trip.expires_at - Math.floor(Date.now() / 1000));
+        el.textContent = rem + 's';
+        if (rem <= 15) {
+          el.className = 'timer-readout danger';
+        } else if (rem <= 30) {
+          el.className = 'timer-readout warn';
+        } else {
+          el.className = 'timer-readout';
+        }
+      }
+
+      function renderTrip(trip) {
+        state.trip = trip;
+        if (!trip) return;
+
+        $('lbl-trip-id').textContent = trip.trip_id || 'none';
+        $('epoch-badge').textContent = 'EPOCH: ' + (trip.lease_epoch != null ? trip.lease_epoch : 0);
+
+        const isActive = trip.status === 'ACTIVE';
+        $('btn-heartbeat').disabled = !isActive;
+        $('btn-toll-test').disabled = !isActive;
+        $('btn-stall').disabled = !isActive;
+        $('btn-safe').disabled = !isActive;
+
+        const banner = $('trip-status-banner');
+        if (banner) {
+          banner.className = 'status-banner ' + (trip.status || '');
+          banner.firstElementChild.textContent = 'STATUS: ' + (trip.status || 'IDLE');
+        }
+        $('trace-epoch-lock').textContent = 'LOCK: E' + (trip.lease_epoch != null ? trip.lease_epoch : 0);
+        $('trace-sfn-arn').textContent = trip.sfn_execution_arn || '--';
+        $('trace-sfn-status').textContent = trip.sfn_status || '--';
+        $('trace-sqs-id').textContent = trip.sqs_message_id || '--';
+
+        const audio = $('polly-audio');
+        if (audio && trip.polly_audio_url && audio.getAttribute('src') !== trip.polly_audio_url) {
+          audio.src = trip.polly_audio_url;
+        }
+
+        const brief = trip.rescue_brief;
+        const card = $('rescue-card');
+        if (brief && typeof brief === 'object') {
+          if (card) card.className = 'rescue-card';
+          $('brief-urgency').textContent = brief.urgency || '--';
+          $('brief-summary').textContent = brief.summary || '--';
+          $('brief-action').textContent = brief.guardian_action || '--';
+          $('brief-bay').textContent = brief.nearest_safe_bay || '--';
+          $('brief-helpline').textContent = brief.helpline || '--';
+          $('brief-source').textContent = brief.triage_source || '--';
+        } else {
+          if (card) card.className = 'rescue-card idle';
+          $('brief-urgency').textContent = '--';
+          $('brief-summary').textContent = 'No active escalation.';
+          $('brief-action').textContent = '--';
+          $('brief-bay').textContent = '--';
+          $('brief-helpline').textContent = '--';
+          $('brief-source').textContent = '--';
+        }
+
+        const logEl = $('event-log');
+        if (logEl && Array.isArray(trip.events)) {
+          logEl.innerHTML = '';
+          trip.events.forEach(function (ev) {
+            const div = document.createElement('div');
+            const evType = ev.type || ev.event || '';
+            div.className = 'event-item ' + evType;
+            const ts = ev.ts ? new Date(ev.ts * 1000).toLocaleTimeString() : '--:--:--';
+            const msg = ev.message || ev.detail || evType || JSON.stringify(ev);
+            div.textContent = '[' + ts + '] ' + msg;
+            logEl.appendChild(div);
+          });
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        updateCommuterMarker(trip);
+        updateCountdown();
+
+        if (isActive) {
+          startPolling();
+        } else {
+          stopPolling();
+        }
+      }
+
+      function startPolling() {
+        if (state.pollTimer) return;
+        state.pollTimer = setInterval(async function () {
+          if (!state.trip || state.trip.status !== 'ACTIVE') {
+            stopPolling();
+            return;
+          }
+          try {
+            const updated = await apiFetch('/api/trips/' + encodeURIComponent(state.trip.trip_id));
+            renderTrip(updated);
+          } catch (err) {
+            showAlert('Polling error: ' + err.message, 'warn');
+          }
+        }, 4000);
+      }
+
+      function stopPolling() {
+        if (state.pollTimer) {
+          clearInterval(state.pollTimer);
+          state.pollTimer = null;
+        }
+      }
+
+      async function loadHealth() {
+        try {
+          const h = await apiFetch('/api/health');
+          $('pill-store').textContent = 'store: ' + (h.store_backend || 'unknown');
+          $('pill-region').textContent = 'region: ' + (h.region || 'unknown');
+          $('pill-polly').textContent = 'polly: ' + (h.polly_voice || 'Raveena');
+        } catch (err) {
+          showAlert('Health check failed: ' + err.message, 'error');
+        }
+      }
+
+      async function loadCorridors() {
+        try {
+          const data = await apiFetch('/api/corridors');
+          state.corridors = data.corridors || [];
+          if (state.corridors.length > 0 && !state.selectedCorridorId) {
+            state.selectedCorridorId = state.corridors[0].id;
+          }
+          renderCorridorPills();
+          renderCorridorsOnMap();
+          if (state.selectedCorridorId) {
+            selectCorridor(state.selectedCorridorId);
+          }
+        } catch (err) {
+          showAlert('Failed to load corridors: ' + err.message, 'error');
+        }
+      }
+
+      async function startLease() {
+        hideAlert();
+        const commuterName = ($('inp-commuter').value || '').trim() || 'Aarav Sharma';
+        const guardianName = ($('inp-guardian').value || '').trim() || 'Meera Sharma';
+        const guardianContact = ($('inp-contact').value || '').trim() || '+91-98110-44210';
+        const batteryPct = parseInt($('inp-battery').value, 10) || 18;
+        const simulateBlackout = Boolean($('inp-blackout').checked);
+        const corridorId = state.selectedCorridorId || 'nh44-murthal';
+
+        try {
+          const trip = await apiFetch('/api/trips', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              commuter_name: commuterName,
+              corridor_id: corridorId,
+              guardian_name: guardianName,
+              guardian_contact: guardianContact,
+              idempotency_key: 'ui-' + Date.now(),
+              battery_pct: batteryPct,
+              simulate_blackout: simulateBlackout
+            })
+          });
+          renderTrip(trip);
+          if (state.map && trip.lat && trip.lon) {
+            state.map.setView([trip.lat, trip.lon], 12);
+          }
+          showAlert('Lease started for ' + commuterName + ' on ' + corridorId, 'info');
+        } catch (err) {
+          showAlert('Start Lease failed: ' + err.message, 'error');
+        }
+      }
+
+      async function renewHeartbeat() {
+        if (!state.trip) return;
+        hideAlert();
+        try {
+          const updated = await apiFetch('/api/trips/' + encodeURIComponent(state.trip.trip_id) + '/heartbeat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              expected_epoch: state.trip.lease_epoch,
+              battery_pct: parseInt($('inp-battery').value, 10) || state.trip.battery_pct || 18,
+              lat: state.trip.lat,
+              lon: state.trip.lon,
+              simulate_blackout: Boolean($('inp-blackout').checked)
+            })
+          });
+          renderTrip(updated);
+          showAlert('Heartbeat renewed. Epoch advanced to ' + updated.lease_epoch, 'info');
+        } catch (err) {
+          showAlert('Heartbeat failed: ' + err.message, 'error');
+        }
+      }
+
+      async function testTollQueue() {
+        if (!state.trip) return;
+        hideAlert();
+        try {
+          const res = await apiFetch('/api/trips/' + encodeURIComponent(state.trip.trip_id) + '/stall', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              expected_epoch: state.trip.lease_epoch,
+              lat: 29.0620,
+              lon: 77.0620,
+              battery_pct: 20,
+              force: false,
+              simulate_blackout: false
+            })
+          });
+          if (res.toll_suppressed) {
+            showAlert('Toll Bay Queue Suppressed: ' + (res.message || res.toll_zone || 'Murthal Toll Plaza'), 'warn');
+          } else {
+            renderTrip(res);
+          }
+        } catch (err) {
+          showAlert('Toll Bay test failed: ' + err.message, 'error');
+        }
+      }
+
+      async function triggerStall() {
+        if (!state.trip) return;
+        hideAlert();
+        try {
+          const res = await apiFetch('/api/trips/' + encodeURIComponent(state.trip.trip_id) + '/stall', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              expected_epoch: state.trip.lease_epoch,
+              lat: state.trip.lat,
+              lon: state.trip.lon,
+              battery_pct: parseInt($('inp-battery').value, 10) || 10,
+              force: true,
+              simulate_blackout: Boolean($('inp-blackout').checked)
+            })
+          });
+          renderTrip(res);
+          showAlert('Emergency stall escalated. Polly alert and rescue brief generated.', 'error');
+        } catch (err) {
+          showAlert('Emergency stall failed: ' + err.message, 'error');
+        }
+      }
+
+      async function markSafe() {
+        if (!state.trip) return;
+        hideAlert();
+        try {
+          const res = await apiFetch('/api/trips/' + encodeURIComponent(state.trip.trip_id) + '/safe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+          });
+          renderTrip(res);
+          showAlert('Trip marked SAFE. Lease closed.', 'info');
+        } catch (err) {
+          showAlert('Mark Safe failed: ' + err.message, 'error');
+        }
+      }
+
+      async function simulateNh44FogStall() {
+        const btn = $('btn-sim-stall');
+        if (btn) btn.disabled = true;
+        hideAlert();
+        try {
+          selectCorridor('nh44-murthal');
+          const trip = await apiFetch('/api/trips', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              commuter_name: ($('inp-commuter').value || '').trim() || 'Aarav Sharma',
+              corridor_id: 'nh44-murthal',
+              guardian_name: ($('inp-guardian').value || '').trim() || 'Meera Sharma',
+              guardian_contact: ($('inp-contact').value || '').trim() || '+91-98110-44210',
+              idempotency_key: 'sim-nh44-' + Date.now(),
+              battery_pct: 12,
+              simulate_blackout: true
+            })
+          });
+          renderTrip(trip);
+
+          await new Promise(function (resolve) { setTimeout(resolve, 400); });
+
+          const stalled = await apiFetch('/api/trips/' + encodeURIComponent(trip.trip_id) + '/stall', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              expected_epoch: trip.lease_epoch,
+              lat: 29.0279,
+              lon: 77.0586,
+              battery_pct: 10,
+              force: true,
+              simulate_blackout: true
+            })
+          });
+          renderTrip(stalled);
+          if (state.map) {
+            state.map.setView([29.0279, 77.0586], 13);
+          }
+          showAlert('NH-44 Fog Stall simulated at 10% battery. AWS Watchdog escalated.', 'error');
+        } catch (err) {
+          showAlert('Simulation failed: ' + err.message, 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      function startVoiceCheckIn() {
+        const statusEl = $('voice-status');
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          if (statusEl) statusEl.textContent = 'Voice Check-In: SpeechRecognition not supported in this browser.';
+          showAlert('Web Speech API SpeechRecognition is not supported in this browser.', 'warn');
+          return;
+        }
+        const rec = new SpeechRec();
+        rec.lang = 'en-IN';
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        if (statusEl) statusEl.textContent = 'Voice Check-In: listening (say "ok"/"safe" or "help"/"stall")...';
+
+        rec.onresult = function (event) {
+          const transcript = (event.results[0][0].transcript || '').toLowerCase();
+          if (statusEl) statusEl.textContent = 'Voice Check-In heard: "' + transcript + '"';
+          if (transcript.includes('ok') || transcript.includes('safe') || transcript.includes('fine')) {
+            renewHeartbeat();
+          } else if (transcript.includes('help') || transcript.includes('stall') || transcript.includes('fog')) {
+            triggerStall();
+          }
+        };
+        rec.onerror = function (event) {
+          if (statusEl) statusEl.textContent = 'Voice Check-In error: ' + event.error;
+        };
+        rec.start();
+      }
+
+      document.addEventListener('DOMContentLoaded', function () {
+        initMap();
+        loadHealth();
+        loadCorridors();
+
+        $('alert-close').addEventListener('click', hideAlert);
+        $('btn-sim-stall').addEventListener('click', simulateNh44FogStall);
+        $('btn-start-lease').addEventListener('click', startLease);
+        $('btn-heartbeat').addEventListener('click', renewHeartbeat);
+        $('btn-toll-test').addEventListener('click', testTollQueue);
+        $('btn-stall').addEventListener('click', triggerStall);
+        $('btn-safe').addEventListener('click', markSafe);
+        $('btn-voice').addEventListener('click', startVoiceCheckIn);
+
+        state.countdownTimer = setInterval(updateCountdown, 1000);
+      });
+    })();
+  </script>
+</body>
 </html>

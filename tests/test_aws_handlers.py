@@ -67,6 +67,11 @@ def test_full_api_lifecycle_and_toll_filter() -> None:
     store = LocalLeaseStore()
     suite = FakeAwsSuite()
 
+    home = handle_api_request(_ev("GET", "/"), store=store, aws_suite=suite)
+    assert home["statusCode"] == 200
+    assert "Kohra Lease" in home["body"] or "KOHRA LEASE" in home["body"]
+    assert "/api/trips" in home["body"]
+
     health = handle_api_request(_ev("GET", "/api/health"), store=store, aws_suite=suite)
     assert health["statusCode"] == 200
     assert json.loads(health["body"])["polly_voice"] == "Raveena"

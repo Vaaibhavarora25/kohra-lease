@@ -616,12 +616,6 @@ class DynamoDBLeaseStore:
     ) -> dict[str, Any]:
         resp = self._table.update_item(
             Key={"pk": f"TRIP#{trip_id}", "sk": "META"},
-            UpdateExpression="SET rescue_brief = :rb, polly_key = :pk",
-            ConditionExpression="attribute_exists(pk)",
-            ExpressionAttributeValues=_to_dynamo({"rb": rescue_brief, "pk": polly_key}),
-            ReturnValues="ALL_NEW",
-        ) if False else self._table.update_item(
-            Key={"pk": f"TRIP#{trip_id}", "sk": "META"},
             UpdateExpression="SET rescue_brief = :rb, polly_key = :polly",
             ConditionExpression="attribute_exists(pk)",
             ExpressionAttributeValues=_to_dynamo({":rb": rescue_brief, ":polly": polly_key}),
