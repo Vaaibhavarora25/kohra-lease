@@ -177,6 +177,10 @@ class LocalLeaseStore:
                 "created_at INTEGER NOT NULL)"
             )
 
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
     def create_trip(self, trip: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
