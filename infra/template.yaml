@@ -1,0 +1,317 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Kohra Lease: Voice-driven radiation-fog dead-man switch using fenced DynamoDB leases,
+  Step Functions watchdog state machine, Polly Raveena voice alerts, Bedrock rescue briefs,
+  SQS escalation queue, and HTTP API v2 in ap-southeast-2.
+
+Parameters:
+  CodeS3Bucket:
+    Type: String
+    Description: S3 bucket holding packaged pure-Python Lambda bundle
+  CodeS3Key:
+    Type: String
+    Description: S3 object key for packaged kohra Lambda zip
+  BedrockModelId:
+    Type: String
+    Default: apac.amazon.nova-lite-v1:0
+    Description: Bedrock inference profile or model identifier
+
+Resources:
+  KohraLeaseTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${AWS::StackName}-leases'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+
+  KohraAssetsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [GET, HEAD]
+            AllowedOrigins: ['*']
+            AllowedHeaders: ['*']
+            MaxAge: 3600
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirePollyClips
+            Status: Enabled
+            ExpirationInDays: 7
+
+  KohraEscalationDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${AWS::StackName}-escalation-dlq'
+      MessageRetentionPeriod: 604800
+
+  KohraEscalationQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${AWS::StackName}-escalation-queue'
+      VisibilityTimeout: 60
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt KohraEscalationDLQ.Arn
+        maxReceiveCount: 3
+
+  KohraLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: KohraLambdaScopedAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Scan
+                Resource: !GetAtt KohraLeaseTable.Arn
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource: !Sub '${KohraAssetsBucket.Arn}/*'
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                Resource: !GetAtt KohraEscalationQueue.Arn
+              - Effect: Allow
+                Action:
+                  - polly:SynthesizeSpeech
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:Converse
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - states:StartExecution
+                  - states:DescribeExecution
+                  - states:StopExecution
+                Resource: !Sub 'arn:aws:states:${AWS::Region}:${AWS::AccountId}:*'
+
+  KohraWatchdogRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: KohraWatchdogInvokeLambdas
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !GetAtt KohraWatchdogCheckFunction.Arn
+                  - !GetAtt KohraWatchdogEscalateFunction.Arn
+
+  KohraWatchdogCheckFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-watchdog-check'
+      Runtime: python3.12
+      Handler: kohra.handlers.watchdog_check_handler
+      Role: !GetAtt KohraLambdaRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref CodeS3Bucket
+        S3Key: !Ref CodeS3Key
+      Environment:
+        Variables:
+          KOHRA_TABLE: !Ref KohraLeaseTable
+
+  KohraWatchdogEscalateFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-watchdog-escalate'
+      Runtime: python3.12
+      Handler: kohra.handlers.watchdog_escalate_handler
+      Role: !GetAtt KohraLambdaRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref CodeS3Bucket
+        S3Key: !Ref CodeS3Key
+      Environment:
+        Variables:
+          KOHRA_TABLE: !Ref KohraLeaseTable
+          KOHRA_BUCKET: !Ref KohraAssetsBucket
+          KOHRA_QUEUE_URL: !Ref KohraEscalationQueue
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+
+  KohraLeaseWatchdog:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: !Sub '${AWS::StackName}-watchdog'
+      RoleArn: !GetAtt KohraWatchdogRole.Arn
+      DefinitionString: !Sub
+        - |
+          {
+            "Comment": "Kohra Lease adaptive dead-man switch watchdog loop",
+            "StartAt": "WaitForLeaseWindow",
+            "States": {
+              "WaitForLeaseWindow": {
+                "Type": "Wait",
+                "SecondsPath": "$.wait_seconds",
+                "Next": "CheckLeaseState"
+              },
+              "CheckLeaseState": {
+                "Type": "Task",
+                "Resource": "${CheckArn}",
+                "Next": "EvaluateLeaseDecision"
+              },
+              "EvaluateLeaseDecision": {
+                "Type": "Choice",
+                "Choices": [
+                  {
+                    "Variable": "$.expired",
+                    "BooleanEquals": true,
+                    "Next": "TriggerFencedEscalation"
+                  },
+                  {
+                    "Variable": "$.continue_watch",
+                    "BooleanEquals": true,
+                    "Next": "WaitForLeaseWindow"
+                  }
+                ],
+                "Default": "WatchdogComplete"
+              },
+              "TriggerFencedEscalation": {
+                "Type": "Task",
+                "Resource": "${EscalateArn}",
+                "End": true
+              },
+              "WatchdogComplete": {
+                "Type": "Succeed"
+              }
+            }
+          }
+        - CheckArn: !GetAtt KohraWatchdogCheckFunction.Arn
+          EscalateArn: !GetAtt KohraWatchdogEscalateFunction.Arn
+
+  KohraApiFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-api'
+      Runtime: python3.12
+      Handler: kohra.handlers.api_handler
+      Role: !GetAtt KohraLambdaRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref CodeS3Bucket
+        S3Key: !Ref CodeS3Key
+      Environment:
+        Variables:
+          KOHRA_TABLE: !Ref KohraLeaseTable
+          KOHRA_BUCKET: !Ref KohraAssetsBucket
+          KOHRA_QUEUE_URL: !Ref KohraEscalationQueue
+          KOHRA_SFN_ARN: !Ref KohraLeaseWatchdog
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+
+  KohraSqsConsumerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-sqs-consumer'
+      Runtime: python3.12
+      Handler: kohra.handlers.sqs_consumer_handler
+      Role: !GetAtt KohraLambdaRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref CodeS3Bucket
+        S3Key: !Ref CodeS3Key
+
+  KohraSqsEventMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt KohraEscalationQueue.Arn
+      FunctionName: !GetAtt KohraSqsConsumerFunction.Arn
+      BatchSize: 5
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+
+  KohraHttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub '${AWS::StackName}-http-api'
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: ['*']
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: ['*']
+
+  KohraHttpIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref KohraHttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt KohraApiFunction.Arn
+      PayloadFormatVersion: '2.0'
+
+  KohraHttpCatchAllRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref KohraHttpApi
+      RouteKey: $default
+      Target: !Sub 'integrations/${KohraHttpIntegration}'
+
+  KohraHttpStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref KohraHttpApi
+      StageName: $default
+      AutoDeploy: true
+
+  KohraApiInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref KohraApiFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${KohraHttpApi}/*'
+
+Outputs:
+  ApiEndpoint:
+    Value: !GetAtt KohraHttpApi.ApiEndpoint
+    Description: Live public HTTPS URL for Kohra Lease UI and API
+  TableName:
+    Value: !Ref KohraLeaseTable
+  BucketName:
+    Value: !Ref KohraAssetsBucket
+  QueueUrl:
+    Value: !Ref KohraEscalationQueue
+  StateMachineArn:
+    Value: !Ref KohraLeaseWatchdog
